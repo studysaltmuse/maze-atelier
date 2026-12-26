@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#10243a">
-<meta name="description" content="迷路アトリエ — 日替わり迷路と最速クリア競争。シード共有、自己ベスト、効率ランク、解放される大きな迷路。">
+<meta name="description" content="迷路アトリエ — 日替わり迷路と最速クリア競争。霧モード、シード共有、自己ベスト、効率ランク、解放される大きな迷路。">
 <title>迷路アトリエ — Maze Atelier</title>
 <style>
 :root{
@@ -80,7 +80,7 @@ footer a{color:#e6d9b4}
 <div class="wrap">
 <header>
   <h1>迷路アトリエ</h1><span class="en">MAZE ATELIER</span>
-  <p>測量士の図面のような迷路を、速く、無駄なく抜ける競争。毎日ひとつ「今日の迷路」が届きます。大きな迷路はクリアで解放。シードを渡せば、同じ迷路で競えます。</p>
+  <p>測量士の図面のような迷路を、速く、無駄なく抜ける競争。毎日ひとつ「今日の迷路」が届きます。大きな迷路はクリアで解放。霧モードでは周囲だけが見えます。シードを渡せば、同じ迷路で競えます。</p>
 </header>
 <main>
   <section class="sheet" aria-label="迷路">
@@ -103,12 +103,13 @@ footer a{color:#e6d9b4}
       <button class="btn ghost" id="btnHint">道しるべ（+5秒）</button>
       <button class="btn ghost" id="btnRestart">最初から</button>
       <button class="btn ghost" id="btnCopy">図面番号をコピー</button>
+      <button class="btn ghost" id="btnFog" aria-pressed="false">霧の中で挑む</button>
     </div>
     <div class="pad" aria-label="方向ボタン">
       <span></span><button data-dir="0,-1" aria-label="上へ">↑</button><span></span>
       <button data-dir="-1,0" aria-label="左へ">←</button><button data-dir="0,1" aria-label="下へ">↓</button><button data-dir="1,0" aria-label="右へ">→</button>
     </div>
-    <p class="note">操作：矢印キー / WASD / スワイプ / 方向ボタン。朱の測量士を、右下の旗まで。通った道は墨の線で残ります。道しるべは次の6マスを示しますが、5秒加算されます。</p>
+    <p class="note">操作：矢印キー / WASD / スワイプ / 方向ボタン。朱の測量士を、右下の旗まで。通った道は墨の線で残ります。道しるべは次の6マスを示しますが、5秒加算されます。霧モードは周囲3マスだけが見え、通った場所はうっすら残ります。霧の記録は通常記録と分けて残り、切り替えると新しい自由迷路が始まります（見て覚えてから霧で解く、を防ぐため）。</p>
   </section>
 
   <aside>
@@ -129,7 +130,7 @@ footer a{color:#e6d9b4}
 
     <section class="sheet" aria-label="記録">
       <h2>測量記録</h2>
-      <table><thead><tr><th>大きさ</th><th class="r">自己ベスト</th><th class="r">クリア</th></tr></thead>
+      <table><thead><tr><th>大きさ</th><th class="r">自己ベスト</th><th class="r">霧ベスト</th><th class="r">クリア</th></tr></thead>
       <tbody id="records"></tbody></table>
       <p class="note" id="totalNote"></p>
       <div class="week" id="week" aria-label="直近7日の今日の迷路"></div>
@@ -157,12 +158,15 @@ const $=id=>document.getElementById(id);
 const SIZES=[11,15,21,27];
 const KEY="maze-atelier-v1";
 function loadStore(){
-  const d={best:{},clears:{},daily:{},unlocked:15,size:15};
+  const d={best:{},clears:{},daily:{},fogBest:{},fogClears:{},fog:false,unlocked:15,size:15};
   try{const s=JSON.parse(localStorage.getItem(KEY));
     if(s&&typeof s==="object"){
       if(s.best&&typeof s.best==="object")for(const k of SIZES)if(Number.isFinite(s.best[k]))d.best[k]=s.best[k];
       if(s.clears&&typeof s.clears==="object")for(const k of SIZES)if(Number.isInteger(s.clears[k])&&s.clears[k]>=0)d.clears[k]=s.clears[k];
       if(s.daily&&typeof s.daily==="object")for(const k in s.daily)if(/^\d{4}-\d{2}-\d{2}$/.test(k)&&Number.isFinite(s.daily[k]))d.daily[k]=s.daily[k];
+      if(s.fogBest&&typeof s.fogBest==="object")for(const k of SIZES)if(Number.isFinite(s.fogBest[k])&&s.fogBest[k]>0)d.fogBest[k]=s.fogBest[k];
+      if(s.fogClears&&typeof s.fogClears==="object")for(const k of SIZES)if(Number.isInteger(s.fogClears[k])&&s.fogClears[k]>=0)d.fogClears[k]=s.fogClears[k];
+      if(typeof s.fog==="boolean")d.fog=s.fog;
       if(SIZES.includes(s.unlocked))d.unlocked=s.unlocked;
       if(SIZES.includes(s.size))d.size=s.size;
     }}catch(e){}
@@ -181,6 +185,9 @@ let mode="daily", size=15, seed="", cells=[], W=0, H=0;
 let px=0, py=0, steps=0, hintsLeft=3, hintPath=[], hintUntil=0;
 let startedAt=0, penalty=0, finished=false, finalTime=0, optimal=0;
 const trail=new Set();
+const seen=new Set();
+let fogOn=false, fogEligible=false;
+function reveal(x,y){for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){if(dx*dx+dy*dy>10)continue;const nx=x+dx,ny=y+dy;if(nx>=0&&ny>=0&&nx<W&&ny<H)seen.add(ny*W+nx);}}
 
 function genMaze(n,seedStr){
   W=H=n; const rand=rng(hashSeed(seedStr+"|"+n));
@@ -228,7 +235,10 @@ function newGame(newMode,newSize,newSeed){
   mode=newMode; size=newSize; seed=newSeed;
   genMaze(size,seed);
   px=0;py=0;steps=0;hintsLeft=3;hintPath=[];startedAt=0;penalty=0;finished=false;finalTime=0;
-  trail.clear(); trail.add(0);
+  trail.clear(); trail.add(0); seen.clear(); reveal(0,0);
+  fogOn=store.fog; fogEligible=fogOn;
+  $("btnFog").setAttribute("aria-pressed",fogOn);
+  $("btnFog").textContent=fogOn?"霧を晴らす":"霧の中で挑む";
   optimal=bfs(0,0,W-1,H-1).length;
   $("seedLabel").textContent=seed+"（"+size+"×"+size+"）";
   $("tabDaily").setAttribute("aria-pressed",mode==="daily");
@@ -256,7 +266,7 @@ function move(dx,dy){
   const wall=dy===-1?"n":dy===1?"s":dx===1?"e":"w";
   if(cells[py*W+px][wall])return;
   if(!startedAt)startedAt=performance.now();
-  px+=dx;py+=dy;steps++;trail.add(py*W+px);
+  px+=dx;py+=dy;steps++;trail.add(py*W+px);reveal(px,py);
   if(hintPath.length&&hintPath[0][0]===px&&hintPath[0][1]===py)hintPath.shift();
   updateHud();draw();
   if(px===W-1&&py===H-1)finish();
@@ -274,19 +284,24 @@ function finish(){
   const eff=Math.round(optimal/Math.max(steps,1)*100);
   const rank=rankOf();
   let newBest=false, unlockedNow=0;
-  if(mode==="free"||mode==="daily"){
+  const fogRun=fogOn&&fogEligible;
+  if(fogRun){
+    store.fogClears[size]=(store.fogClears[size]||0)+1;
+    if(store.fogBest[size]==null||finalTime<store.fogBest[size]){store.fogBest[size]=finalTime;newBest=true;}
+  }else{
     store.clears[size]=(store.clears[size]||0)+1;
     if(store.best[size]==null||finalTime<store.best[size]){store.best[size]=finalTime;newBest=true;}
   }
-  if(mode==="daily")store.daily[todayKey()]=Math.min(store.daily[todayKey()]??Infinity,finalTime);
+  const isTodayDaily=mode==="daily"&&seed==="DAILY-"+todayKey();
+  if(isTodayDaily)store.daily[todayKey()]=Math.min(store.daily[todayKey()]??Infinity,finalTime);
   const idx=SIZES.indexOf(size);
   if(idx>=0&&idx<SIZES.length-1&&store.unlocked<SIZES[idx+1]){store.unlocked=SIZES[idx+1];unlockedNow=SIZES[idx+1];}
   save();
   $("resRank").textContent=rank;
   $("resText").innerHTML="<b>"+fmt(finalTime)+"</b>・"+steps+"歩（最短"+optimal+"歩、効率"+eff+"%）"+
-    (newBest?"<br>自己ベスト更新！":"")+
+    (newBest?"<br>"+(fogRun?"霧ベスト":"自己ベスト")+"更新！":"")+
     (unlockedNow?"<br>"+unlockedNow+"×"+unlockedNow+" の大きな図面が解放されました。":"")+
-    (mode==="daily"?"<br>今日の迷路、達成。明日また新しい図面が届きます。":"");
+    (isTodayDaily?"<br>今日の迷路、達成。明日また新しい図面が届きます。":mode==="daily"?"<br>過去の図面のため、今日の達成には数えません。":"");
   $("result").classList.add("show");
   $("btnHint").disabled=true;
   renderSizes();renderRecords();draw();
@@ -329,13 +344,28 @@ function draw(){
     if(x===W-1&&c.e){ctx.moveTo(x0+cell,y0);ctx.lineTo(x0+cell,y0+cell);}
   }
   ctx.stroke();
+  // 霧: 未踏は濃く、見た場所はうっすら。ゴール時は晴れる
+  if(fogOn&&!finished){
+    for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+      const d2=(x-px)*(x-px)+(y-py)*(y-py);
+      if(d2<=10)continue;
+      ctx.fillStyle=seen.has(y*W+x)?"rgba(16,36,58,.48)":"rgba(16,36,58,.94)";
+      ctx.fillRect(pad+x*cell-1,pad+y*cell-1,cell+2,cell+2);
+    }
+    if(hintPath.length&&performance.now()<hintUntil){
+      ctx.fillStyle="rgba(255,214,120,.95)";
+      for(const [x,y] of hintPath){ctx.beginPath();ctx.arc(pad+(x+.5)*cell,pad+(y+.5)*cell,Math.max(3,cell*.14),0,7);ctx.fill();}
+    }
+  }
   // スタートと旗
   ctx.fillStyle="#1f7a6d";ctx.beginPath();ctx.arc(pad+cell/2,pad+cell/2,Math.max(3,cell*.13),0,7);ctx.fill();
   const gx=pad+(W-.5)*cell,gy=pad+(H-.5)*cell;
+  if(!fogOn||finished||seen.has((H-1)*W+(W-1))){
   ctx.strokeStyle="#10243a";ctx.lineWidth=2.5;
   ctx.beginPath();ctx.moveTo(gx-cell*.16,gy+cell*.3);ctx.lineTo(gx-cell*.16,gy-cell*.34);ctx.stroke();
   ctx.fillStyle="#c73e2c";ctx.beginPath();
   ctx.moveTo(gx-cell*.16,gy-cell*.34);ctx.lineTo(gx+cell*.3,gy-cell*.2);ctx.lineTo(gx-cell*.16,gy-cell*.05);ctx.closePath();ctx.fill();
+  }
   // 測量士
   const cx=pad+(px+.5)*cell,cy=pad+(py+.5)*cell,r=Math.max(6,cell*.3);
   ctx.fillStyle="#c73e2c";ctx.strokeStyle="#f3ecd9";ctx.lineWidth=2.5;
@@ -364,10 +394,11 @@ function renderRecords(){
   for(const n of SIZES){
     total+=store.clears[n]||0;
     const tr=document.createElement("tr");
-    tr.innerHTML="<td>"+n+"×"+n+"</td><td class='r'>"+fmt(store.best[n])+"</td><td class='r'>"+(store.clears[n]||0)+"</td>";
+    tr.innerHTML="<td>"+n+"×"+n+"</td><td class='r'>"+fmt(store.best[n])+"</td><td class='r'>"+fmt(store.fogBest[n])+"</td><td class='r'>"+(store.clears[n]||0)+(store.fogClears[n]?"（霧"+store.fogClears[n]+"）":"")+"</td>";
     tb.appendChild(tr);
   }
-  $("totalNote").textContent="累計クリア "+total+" 回。効率＝最短歩数÷実際の歩数。Sランクは効率92%以上＋ヒント未使用。";
+  const fogTotal=SIZES.reduce((a,n)=>a+(store.fogClears[n]||0),0);
+  $("totalNote").textContent="累計クリア "+total+" 回、霧クリア "+fogTotal+" 回。効率＝最短歩数÷実際の歩数。Sランクは効率92%以上＋ヒント未使用。";
   const week=$("week");week.innerHTML="";
   const names=["日","月","火","水","木","金","土"];
   for(let i=6;i>=0;i--){
@@ -391,6 +422,7 @@ $("btnNew").onclick=()=>{if(mode==="daily"){toast("今日の迷路は1日1枚で
 $("btnNext").onclick=()=>{mode==="daily"?startFree():startFree();};
 $("btnRestart").onclick=()=>newGame(mode,size,seed);
 $("btnHint").onclick=useHint;
+$("btnFog").onclick=()=>{store.fog=!store.fog;save();toast(store.fog?"霧の中で挑みます。新しい自由迷路を開きました":"霧を晴らしました。新しい自由迷路を開きました");startFree();};
 async function copyText(t,msg){
   try{await navigator.clipboard.writeText(t);toast(msg);}
   catch(e){const ta=document.createElement("textarea");ta.value=t;document.body.appendChild(ta);ta.select();
@@ -402,8 +434,10 @@ $("seedForm").onsubmit=e=>{
   e.preventDefault();
   const v=$("seedInput").value.trim().toUpperCase();
   if(!v){toast("図面番号を入れてください");return;}
-  if(v.startsWith("DAILY-")){newGame("daily",15,v);}
-  else newGame("free",store.size,v.replace(/\s*\(\d+X\d+\)$/,""));
+  const m=v.match(/^(.+?)(?:\s*\((\d+)X(\d+)\))?$/);
+  const seedPart=m?m[1]:v, parsedSize=m&&m[2]?Number(m[2]):null;
+  if(seedPart.startsWith("DAILY-")){newGame("daily",15,seedPart);}
+  else newGame("free",SIZES.includes(parsedSize)?parsedSize:store.size,seedPart);
   toast("図面 "+seed+" を開きました");
 };
 document.addEventListener("keydown",e=>{
