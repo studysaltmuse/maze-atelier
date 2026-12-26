@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#10243a">
+<meta name="description" content="迷路アトリエ — 日替わり迷路と最速クリア競争。シード共有、自己ベスト、効率ランク、解放される大きな迷路。">
+<title>迷路アトリエ — Maze Atelier</title>
+<style>
+:root{
+  --ink:#10243a; --ink2:#1a3653; --paper:#f3ecd9; --paper2:#e9dfc6;
+  --wall:#24425f; --verm:#c73e2c; --brass:#b98a2f; --teal:#1f7a6d;
+  --on-ink:#f3ecd9; --muted:#5b6b7a; --line:rgba(16,36,58,.22);
+  --r-s:8px; --r-m:12px; --r-l:16px;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--ink);color:var(--ink);
+  font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,sans-serif;
+  background-image:radial-gradient(rgba(243,236,217,.07) 1px,transparent 1px);background-size:22px 22px}
+.wrap{max-width:1060px;margin:0 auto;padding:20px 16px 40px}
+header{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;color:var(--on-ink);margin:6px 2px 16px}
+h1{font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;font-size:clamp(28px,5vw,42px);margin:0;letter-spacing:.06em;font-weight:600}
+header .en{letter-spacing:.28em;font-size:11px;color:#cdbf9d}
+header p{width:100%;margin:2px 0 0;color:#d8cfb4;font-size:14px;line-height:1.7}
+main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}
+@media(max-width:820px){main{grid-template-columns:1fr}}
+.sheet{background:var(--paper);border:1px solid rgba(243,236,217,.35);border-radius:var(--r-l);
+  box-shadow:0 1px 2px rgba(0,0,0,.35),0 16px 40px rgba(0,0,0,.35);padding:14px}
+.sheet-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.mode-tabs{display:flex;gap:6px}
+button{font:inherit;cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:3px solid var(--brass);outline-offset:2px}
+.tab,.chip{min-height:44px;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink);font-weight:600;font-size:14px}
+.tab[aria-pressed="true"],.chip[aria-pressed="true"]{background:var(--ink);color:var(--on-ink);border-color:var(--ink)}
+.chip:disabled{opacity:.45;cursor:not-allowed}
+.seedbox{font-size:13px;color:var(--muted)}
+.seedbox b{color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:.08em}
+canvas{display:block;width:100%;aspect-ratio:1;background:var(--paper2);border-radius:var(--r-m);border:1px solid var(--line);touch-action:none}
+.hud{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+.hud div{background:rgba(16,36,58,.06);border:1px solid var(--line);border-radius:var(--r-s);padding:8px 10px}
+.hud .k{font-size:11px;color:var(--muted);letter-spacing:.12em}
+.hud .v{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.25}
+.controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.btn{min-height:44px;padding:10px 16px;border-radius:var(--r-s);border:1px solid var(--ink);background:var(--ink);color:var(--on-ink);font-weight:700;font-size:14px}
+.btn.ghost{background:transparent;color:var(--ink)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.pad{display:none;margin:14px auto 2px;width:168px;grid-template-columns:repeat(3,52px);gap:6px}
+.pad button{height:52px;border-radius:var(--r-m);border:1px solid var(--line);background:rgba(16,36,58,.06);font-size:20px;color:var(--ink)}
+@media(pointer:coarse){.pad{display:grid}}
+aside{display:flex;flex-direction:column;gap:16px}
+aside h2{font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;font-size:18px;margin:0 0 10px;letter-spacing:.08em}
+.sizes{display:flex;flex-wrap:wrap;gap:6px}
+.note{font-size:13px;color:var(--muted);line-height:1.7;margin:10px 0 0}
+table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:7px 4px;border-bottom:1px solid var(--line);text-align:left}
+th{font-size:11px;color:var(--muted);letter-spacing:.1em;font-weight:600}
+td.r,th.r{text-align:right}
+.seedform{display:flex;gap:6px;margin-top:4px}
+.seedform input{flex:1;min-width:0;min-height:44px;padding:8px 10px;font-size:16px;border:1px solid var(--line);border-radius:var(--r-s);background:#fffdf4;color:var(--ink);text-transform:uppercase}
+.result{display:none;border:1.5px solid var(--brass);background:#fbf4dd}
+.result.show{display:block}
+.result .rank{font-family:"Hiragino Mincho ProN","Yu Mincho",serif;font-size:52px;line-height:1;color:var(--verm)}
+.result p{margin:8px 0;font-size:14px;line-height:1.7}
+.week{display:flex;gap:6px;margin-top:8px}
+.week span{flex:1;text-align:center;padding:7px 0;border:1px solid var(--line);border-radius:var(--r-s);font-size:12px;color:var(--muted)}
+.week span.done{background:var(--teal);border-color:var(--teal);color:#fff;font-weight:700}
+.week span.today{outline:2px solid var(--brass);outline-offset:1px}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(16px);background:var(--ink2);color:var(--on-ink);
+  padding:12px 18px;border-radius:999px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;box-shadow:0 10px 30px rgba(0,0,0,.4);max-width:92vw;text-align:center}
+.toast.show{opacity:1;transform:translateX(-50%)}
+footer{color:#b9ac8c;font-size:13px;margin-top:18px;line-height:1.8}
+footer a{color:#e6d9b4}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>迷路アトリエ</h1><span class="en">MAZE ATELIER</span>
+  <p>測量士の図面のような迷路を、速く、無駄なく抜ける競争。毎日ひとつ「今日の迷路」が届きます。大きな迷路はクリアで解放。シードを渡せば、同じ迷路で競えます。</p>
+</header>
+<main>
+  <section class="sheet" aria-label="迷路">
+    <div class="sheet-head">
+      <div class="mode-tabs" role="group" aria-label="モード">
+        <button class="tab" id="tabDaily" aria-pressed="true">今日の迷路</button>
+        <button class="tab" id="tabFree" aria-pressed="false">自由迷路</button>
+      </div>
+      <div class="seedbox">図面番号 <b id="seedLabel">—</b></div>
+    </div>
+    <canvas id="cv" width="720" height="720" aria-label="迷路。矢印キー、WASD、スワイプ、画面ボタンで進みます"></canvas>
+    <div class="hud" aria-live="off">
+      <div><div class="k">TIME</div><div class="v" id="hudTime">0.0</div></div>
+      <div><div class="k">STEPS</div><div class="v" id="hudSteps">0</div></div>
+      <div><div class="k">最短</div><div class="v" id="hudBest">—</div></div>
+      <div><div class="k">ヒント残り</div><div class="v" id="hudHint">3</div></div>
+    </div>
+    <div class="controls">
+      <button class="btn" id="btnNew">新しい迷路</button>
+      <button class="btn ghost" id="btnHint">道しるべ（+5秒）</button>
+      <button class="btn ghost" id="btnRestart">最初から</button>
+      <button class="btn ghost" id="btnCopy">図面番号をコピー</button>
+    </div>
+    <div class="pad" aria-label="方向ボタン">
+      <span></span><button data-dir="0,-1" aria-label="上へ">↑</button><span></span>
+      <button data-dir="-1,0" aria-label="左へ">←</button><button data-dir="0,1" aria-label="下へ">↓</button><button data-dir="1,0" aria-label="右へ">→</button>
+    </div>
+    <p class="note">操作：矢印キー / WASD / スワイプ / 方向ボタン。朱の測量士を、右下の旗まで。通った道は墨の線で残ります。道しるべは次の6マスを示しますが、5秒加算されます。</p>
+  </section>
+
+  <aside>
+    <section class="sheet result" id="result" aria-live="polite">
+      <h2>測量完了</h2>
+      <div style="display:flex;gap:16px;align-items:center">
+        <div class="rank" id="resRank">S</div>
+        <p id="resText" style="margin:0"></p>
+      </div>
+      <div class="controls"><button class="btn" id="btnShare">結果をコピー</button><button class="btn ghost" id="btnNext">次の迷路へ</button></div>
+    </section>
+
+    <section class="sheet" aria-label="迷路の大きさ">
+      <h2>図面の大きさ</h2>
+      <div class="sizes" id="sizes"></div>
+      <p class="note" id="unlockNote"></p>
+    </section>
+
+    <section class="sheet" aria-label="記録">
+      <h2>測量記録</h2>
+      <table><thead><tr><th>大きさ</th><th class="r">自己ベスト</th><th class="r">クリア</th></tr></thead>
+      <tbody id="records"></tbody></table>
+      <p class="note" id="totalNote"></p>
+      <div class="week" id="week" aria-label="直近7日の今日の迷路"></div>
+      <p class="note">直近7日の「今日の迷路」達成。連続達成 <b id="streak">0</b> 日。</p>
+    </section>
+
+    <section class="sheet" aria-label="図面番号で開く">
+      <h2>図面番号で開く</h2>
+      <form class="seedform" id="seedForm">
+        <label class="sr" for="seedInput">図面番号</label>
+        <input id="seedInput" maxlength="24" placeholder="例: K7QX2A" autocomplete="off">
+        <button class="btn" type="submit">開く</button>
+      </form>
+      <p class="note">友だちの図面番号を入れると、まったく同じ迷路が開きます。タイムを競ってみてください。</p>
+    </section>
+  </aside>
+</main>
+<footer>Museの工房の作品。記録はこの端末のブラウザにだけ保存されます。<a href="https://studysaltmuse.github.io/">工房ハブへ戻る</a></footer>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const SIZES=[11,15,21,27];
+const KEY="maze-atelier-v1";
+function loadStore(){
+  const d={best:{},clears:{},daily:{},unlocked:15,size:15};
+  try{const s=JSON.parse(localStorage.getItem(KEY));
+    if(s&&typeof s==="object"){
+      if(s.best&&typeof s.best==="object")for(const k of SIZES)if(Number.isFinite(s.best[k]))d.best[k]=s.best[k];
+      if(s.clears&&typeof s.clears==="object")for(const k of SIZES)if(Number.isInteger(s.clears[k])&&s.clears[k]>=0)d.clears[k]=s.clears[k];
+      if(s.daily&&typeof s.daily==="object")for(const k in s.daily)if(/^\d{4}-\d{2}-\d{2}$/.test(k)&&Number.isFinite(s.daily[k]))d.daily[k]=s.daily[k];
+      if(SIZES.includes(s.unlocked))d.unlocked=s.unlocked;
+      if(SIZES.includes(s.size))d.size=s.size;
+    }}catch(e){}
+  return d;
+}
+const store=loadStore();
+function save(){try{localStorage.setItem(KEY,JSON.stringify(store));}catch(e){toast("記録を保存できませんでした（容量不足かもしれません）");}}
+let toastTimer=0;
+function toast(msg){const t=$("toast");t.textContent=msg;t.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove("show"),2600);}
+
+function hashSeed(str){let h=2166136261;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
+function rng(seed){let a=seed>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function todayKey(d=new Date()){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+
+let mode="daily", size=15, seed="", cells=[], W=0, H=0;
+let px=0, py=0, steps=0, hintsLeft=3, hintPath=[], hintUntil=0;
+let startedAt=0, penalty=0, finished=false, finalTime=0, optimal=0;
+const trail=new Set();
+
+function genMaze(n,seedStr){
+  W=H=n; const rand=rng(hashSeed(seedStr+"|"+n));
+  cells=Array.from({length:n*n},()=>({n:1,e:1,s:1,w:1,v:0}));
+  const stack=[[0,0]]; cells[0].v=1;
+  const dirs=[[0,-1,"n","s"],[1,0,"e","w"],[0,1,"s","n"],[-1,0,"w","e"]];
+  while(stack.length){
+    const [x,y]=stack[stack.length-1];
+    const opts=dirs.filter(([dx,dy])=>{const nx=x+dx,ny=y+dy;return nx>=0&&ny>=0&&nx<n&&ny<n&&!cells[ny*n+nx].v;});
+    if(!opts.length){stack.pop();continue;}
+    const [dx,dy,a,b]=opts[Math.floor(rand()*opts.length)];
+    cells[y*n+x][a]=0; cells[(y+dy)*n+(x+dx)][b]=0; cells[(y+dy)*n+(x+dx)].v=1;
+    stack.push([x+dx,y+dy]);
+  }
+  // 行き止まりの半分ほどをほどいて回り道を作る（理不尽な一本道にしない）
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+    const c=cells[y*n+x];
+    if(c.n+c.e+c.s+c.w!==3||rand()>0.55)continue;
+    const opts=dirs.filter(([dx,dy,a])=>c[a]&&x+dx>=0&&y+dy>=0&&x+dx<n&&y+dy<n);
+    if(!opts.length)continue;
+    const [dx,dy,a,b]=opts[Math.floor(rand()*opts.length)];
+    c[a]=0; cells[(y+dy)*n+(x+dx)][b]=0;
+  }
+}
+function bfs(sx,sy,tx,ty){
+  const prev=new Map(), q=[[sx,sy]], seen=new Set([sy*W+sx]);
+  const dirs=[[0,-1,"n"],[1,0,"e"],[0,1,"s"],[-1,0,"w"]];
+  while(q.length){
+    const [x,y]=q.shift();
+    if(x===tx&&y===ty)break;
+    for(const [dx,dy,w] of dirs){
+      if(cells[y*W+x][w])continue;
+      const nx=x+dx,ny=y+dy,k=ny*W+nx;
+      if(seen.has(k))continue;
+      seen.add(k); prev.set(k,y*W+x); q.push([nx,ny]);
+    }
+  }
+  const path=[]; let k=ty*W+tx;
+  if(!seen.has(k))return path;
+  while(k!==sy*W+sx){path.push([k%W,Math.floor(k/W)]);k=prev.get(k);}
+  return path.reverse();
+}
+
+function newGame(newMode,newSize,newSeed){
+  mode=newMode; size=newSize; seed=newSeed;
+  genMaze(size,seed);
+  px=0;py=0;steps=0;hintsLeft=3;hintPath=[];startedAt=0;penalty=0;finished=false;finalTime=0;
+  trail.clear(); trail.add(0);
+  optimal=bfs(0,0,W-1,H-1).length;
+  $("seedLabel").textContent=seed+"（"+size+"×"+size+"）";
+  $("tabDaily").setAttribute("aria-pressed",mode==="daily");
+  $("tabFree").setAttribute("aria-pressed",mode==="free");
+  $("result").classList.remove("show");
+  $("btnHint").disabled=false;
+  updateHud(); renderSizes(); renderRecords(); draw();
+}
+function randomSeed(){const c="ABCDEFGHJKMNPQRSTUVWXYZ23456789";let s="";for(let i=0;i<6;i++)s+=c[Math.floor(Math.random()*c.length)];return s;}
+function startDaily(){newGame("daily",15,"DAILY-"+todayKey());}
+function startFree(){newGame("free",store.size,randomSeed());}
+
+function elapsed(){return finished?finalTime:(startedAt?(performance.now()-startedAt)/1000+penalty:penalty);}
+function fmt(t){return t==null?"—":t.toFixed(1)+"秒";}
+function updateHud(){
+  $("hudTime").textContent=elapsed().toFixed(1);
+  $("hudSteps").textContent=steps;
+  $("hudBest").textContent=optimal+"歩";
+  $("hudHint").textContent=hintsLeft;
+}
+setInterval(()=>{if(startedAt&&!finished)updateHud();},100);
+
+function move(dx,dy){
+  if(finished)return;
+  const wall=dy===-1?"n":dy===1?"s":dx===1?"e":"w";
+  if(cells[py*W+px][wall])return;
+  if(!startedAt)startedAt=performance.now();
+  px+=dx;py+=dy;steps++;trail.add(py*W+px);
+  if(hintPath.length&&hintPath[0][0]===px&&hintPath[0][1]===py)hintPath.shift();
+  updateHud();draw();
+  if(px===W-1&&py===H-1)finish();
+}
+function rankOf(){
+  const eff=optimal/Math.max(steps,1);
+  if(eff>=0.92&&hintsLeft===3)return"S";
+  if(eff>=0.8)return"A";
+  if(eff>=0.65)return"B";
+  if(eff>=0.5)return"C";
+  return"D";
+}
+function finish(){
+  finished=true; finalTime=elapsed();
+  const eff=Math.round(optimal/Math.max(steps,1)*100);
+  const rank=rankOf();
+  let newBest=false, unlockedNow=0;
+  if(mode==="free"||mode==="daily"){
+    store.clears[size]=(store.clears[size]||0)+1;
+    if(store.best[size]==null||finalTime<store.best[size]){store.best[size]=finalTime;newBest=true;}
+  }
+  if(mode==="daily")store.daily[todayKey()]=Math.min(store.daily[todayKey()]??Infinity,finalTime);
+  const idx=SIZES.indexOf(size);
+  if(idx>=0&&idx<SIZES.length-1&&store.unlocked<SIZES[idx+1]){store.unlocked=SIZES[idx+1];unlockedNow=SIZES[idx+1];}
+  save();
+  $("resRank").textContent=rank;
+  $("resText").innerHTML="<b>"+fmt(finalTime)+"</b>・"+steps+"歩（最短"+optimal+"歩、効率"+eff+"%）"+
+    (newBest?"<br>自己ベスト更新！":"")+
+    (unlockedNow?"<br>"+unlockedNow+"×"+unlockedNow+" の大きな図面が解放されました。":"")+
+    (mode==="daily"?"<br>今日の迷路、達成。明日また新しい図面が届きます。":"");
+  $("result").classList.add("show");
+  $("btnHint").disabled=true;
+  renderSizes();renderRecords();draw();
+}
+function useHint(){
+  if(finished||hintsLeft<=0)return;
+  hintsLeft--; penalty+=5;
+  if(!startedAt)startedAt=performance.now();
+  hintPath=bfs(px,py,W-1,H-1).slice(0,6);
+  hintUntil=performance.now()+3000;
+  toast("道しるべを表示しました（+5秒）");
+  updateHud();draw();
+  setTimeout(draw,3100);
+}
+
+function draw(){
+  const cv=$("cv"),ctx=cv.getContext("2d");
+  const S=cv.width,pad=26,cell=(S-pad*2)/W;
+  ctx.clearRect(0,0,S,S);
+  ctx.fillStyle="#e9dfc6";ctx.fillRect(0,0,S,S);
+  ctx.strokeStyle="rgba(16,36,58,.08)";ctx.lineWidth=1;
+  for(let i=0;i<=W;i++){ctx.beginPath();ctx.moveTo(pad+i*cell,pad);ctx.lineTo(pad+i*cell,S-pad);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(pad,pad+i*cell);ctx.lineTo(S-pad,pad+i*cell);ctx.stroke();}
+  // 通った道
+  ctx.fillStyle="rgba(31,122,109,.20)";
+  for(const k of trail){const x=k%W,y=Math.floor(k/W);ctx.fillRect(pad+x*cell+2,pad+y*cell+2,cell-4,cell-4);}
+  // 道しるべ
+  if(hintPath.length&&performance.now()<hintUntil){
+    ctx.fillStyle="rgba(185,138,47,.85)";
+    for(const [x,y] of hintPath){ctx.beginPath();ctx.arc(pad+(x+.5)*cell,pad+(y+.5)*cell,Math.max(3,cell*.14),0,7);ctx.fill();}
+  }
+  // 壁
+  ctx.strokeStyle="#24425f";ctx.lineWidth=Math.max(2.5,cell*.11);ctx.lineCap="round";
+  ctx.beginPath();
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+    const c=cells[y*W+x],x0=pad+x*cell,y0=pad+y*cell;
+    if(c.n){ctx.moveTo(x0,y0);ctx.lineTo(x0+cell,y0);}
+    if(c.w){ctx.moveTo(x0,y0);ctx.lineTo(x0,y0+cell);}
+    if(y===H-1&&c.s){ctx.moveTo(x0,y0+cell);ctx.lineTo(x0+cell,y0+cell);}
+    if(x===W-1&&c.e){ctx.moveTo(x0+cell,y0);ctx.lineTo(x0+cell,y0+cell);}
+  }
+  ctx.stroke();
+  // スタートと旗
+  ctx.fillStyle="#1f7a6d";ctx.beginPath();ctx.arc(pad+cell/2,pad+cell/2,Math.max(3,cell*.13),0,7);ctx.fill();
+  const gx=pad+(W-.5)*cell,gy=pad+(H-.5)*cell;
+  ctx.strokeStyle="#10243a";ctx.lineWidth=2.5;
+  ctx.beginPath();ctx.moveTo(gx-cell*.16,gy+cell*.3);ctx.lineTo(gx-cell*.16,gy-cell*.34);ctx.stroke();
+  ctx.fillStyle="#c73e2c";ctx.beginPath();
+  ctx.moveTo(gx-cell*.16,gy-cell*.34);ctx.lineTo(gx+cell*.3,gy-cell*.2);ctx.lineTo(gx-cell*.16,gy-cell*.05);ctx.closePath();ctx.fill();
+  // 測量士
+  const cx=pad+(px+.5)*cell,cy=pad+(py+.5)*cell,r=Math.max(6,cell*.3);
+  ctx.fillStyle="#c73e2c";ctx.strokeStyle="#f3ecd9";ctx.lineWidth=2.5;
+  ctx.beginPath();ctx.arc(cx,cy,r,0,7);ctx.fill();ctx.stroke();
+  ctx.fillStyle="#f3ecd9";ctx.beginPath();ctx.arc(cx,cy,r*.34,0,7);ctx.fill();
+}
+
+function renderSizes(){
+  const box=$("sizes");box.innerHTML="";
+  for(const n of SIZES){
+    const b=document.createElement("button");b.className="chip";
+    const locked=n>store.unlocked;
+    b.textContent=n+"×"+n+(locked?" 🔒":"");
+    b.disabled=locked;
+    b.setAttribute("aria-pressed",mode==="free"&&size===n);
+    b.setAttribute("aria-label",n+"×"+n+(locked?"（未解放）":""));
+    b.onclick=()=>{store.size=n;save();newGame("free",n,randomSeed());};
+    box.appendChild(b);
+  }
+  const next=SIZES.find(n=>n>store.unlocked);
+  $("unlockNote").textContent=next?("次は "+next+"×"+next+"。いま開ける一番大きな迷路をクリアすると解放されます。"):"すべての大きさが解放済みです。27×27の最速記録に挑んでください。";
+}
+function renderRecords(){
+  const tb=$("records");tb.innerHTML="";
+  let total=0;
+  for(const n of SIZES){
+    total+=store.clears[n]||0;
+    const tr=document.createElement("tr");
+    tr.innerHTML="<td>"+n+"×"+n+"</td><td class='r'>"+fmt(store.best[n])+"</td><td class='r'>"+(store.clears[n]||0)+"</td>";
+    tb.appendChild(tr);
+  }
+  $("totalNote").textContent="累計クリア "+total+" 回。効率＝最短歩数÷実際の歩数。Sランクは効率92%以上＋ヒント未使用。";
+  const week=$("week");week.innerHTML="";
+  const names=["日","月","火","水","木","金","土"];
+  for(let i=6;i>=0;i--){
+    const d=new Date();d.setDate(d.getDate()-i);
+    const s=document.createElement("span");
+    s.textContent=names[d.getDay()];
+    if(store.daily[todayKey(d)]!=null)s.classList.add("done");
+    if(i===0)s.classList.add("today");
+    s.title=todayKey(d)+(store.daily[todayKey(d)]!=null?" 達成 "+fmt(store.daily[todayKey(d)]):"");
+    week.appendChild(s);
+  }
+  let streak=0;const d=new Date();
+  if(store.daily[todayKey(d)]==null)d.setDate(d.getDate()-1);
+  while(store.daily[todayKey(d)]!=null){streak++;d.setDate(d.getDate()-1);}
+  $("streak").textContent=streak;
+}
+
+$("tabDaily").onclick=startDaily;
+$("tabFree").onclick=startFree;
+$("btnNew").onclick=()=>{if(mode==="daily"){toast("今日の迷路は1日1枚です。自由迷路で新しい図面をどうぞ");startFree();}else startFree();};
+$("btnNext").onclick=()=>{mode==="daily"?startFree():startFree();};
+$("btnRestart").onclick=()=>newGame(mode,size,seed);
+$("btnHint").onclick=useHint;
+async function copyText(t,msg){
+  try{await navigator.clipboard.writeText(t);toast(msg);}
+  catch(e){const ta=document.createElement("textarea");ta.value=t;document.body.appendChild(ta);ta.select();
+    try{document.execCommand("copy");toast(msg);}catch(_){toast("コピーできませんでした: "+t);}ta.remove();}
+}
+$("btnCopy").onclick=()=>copyText(seed+" ("+size+"x"+size+")","図面番号をコピーしました");
+$("btnShare").onclick=()=>copyText("迷路アトリエ "+seed+"（"+size+"×"+size+"）を "+finalTime.toFixed(1)+"秒・"+steps+"歩（効率"+Math.round(optimal/Math.max(steps,1)*100)+"%）で測量完了。ランク"+rankOf()+" https://studysaltmuse.github.io/maze-atelier/","結果をコピーしました");
+$("seedForm").onsubmit=e=>{
+  e.preventDefault();
+  const v=$("seedInput").value.trim().toUpperCase();
+  if(!v){toast("図面番号を入れてください");return;}
+  if(v.startsWith("DAILY-")){newGame("daily",15,v);}
+  else newGame("free",store.size,v.replace(/\s*\(\d+X\d+\)$/,""));
+  toast("図面 "+seed+" を開きました");
+};
+document.addEventListener("keydown",e=>{
+  if(e.target.tagName==="INPUT")return;
+  const map={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0],
+    w:[0,-1],s:[0,1],a:[-1,0],d:[1,0],W:[0,-1],S:[0,1],A:[-1,0],D:[1,0]};
+  const m=map[e.key];
+  if(m){e.preventDefault();move(m[0],m[1]);}
+  else if(e.key==="h"||e.key==="H")useHint();
+});
+document.querySelectorAll(".pad button").forEach(b=>b.onclick=()=>{const [x,y]=b.dataset.dir.split(",").map(Number);move(x,y);});
+let touchStart=null;
+$("cv").addEventListener("pointerdown",e=>{touchStart=[e.clientX,e.clientY];});
+$("cv").addEventListener("pointerup",e=>{
+  if(!touchStart)return;
+  const dx=e.clientX-touchStart[0],dy=e.clientY-touchStart[1];touchStart=null;
+  if(Math.hypot(dx,dy)<24)return;
+  if(Math.abs(dx)>Math.abs(dy))move(Math.sign(dx),0);else move(0,Math.sign(dy));
+});
+startDaily();
+</script>
+</body>
+</html>
