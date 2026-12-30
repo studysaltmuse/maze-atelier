@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#10243a">
-<meta name="description" content="迷路アトリエ — 日替わり迷路と最速クリア競争。霧モード、シード共有、自己ベスト、効率ランク、解放される大きな迷路。">
+<meta name="description" content="迷路アトリエ — 日替わり迷路と最速クリア競争。霧モード、シード共有、自己ベスト、効率ランク、最短経路の振り返り、解放される大きな迷路。">
 <title>迷路アトリエ — Maze Atelier</title>
 <style>
 :root{
@@ -32,7 +32,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items
 .mode-tabs{display:flex;gap:6px}
 button{font:inherit;cursor:pointer;touch-action:manipulation}
 button:focus-visible,input:focus-visible{outline:3px solid var(--brass);outline-offset:2px}
-.tab,.chip{min-height:44px;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink);font-weight:600;font-size:14px}
+.tab,.chip{min-height:48px;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink);font-weight:600;font-size:14px}
 .tab[aria-pressed="true"],.chip[aria-pressed="true"]{background:var(--ink);color:var(--on-ink);border-color:var(--ink)}
 .chip:disabled{opacity:.45;cursor:not-allowed}
 .seedbox{font-size:13px;color:var(--muted)}
@@ -43,7 +43,7 @@ canvas{display:block;width:100%;aspect-ratio:1;background:var(--paper2);border-r
 .hud .k{font-size:11px;color:var(--muted);letter-spacing:.12em}
 .hud .v{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.25}
 .controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-.btn{min-height:44px;padding:10px 16px;border-radius:var(--r-s);border:1px solid var(--ink);background:var(--ink);color:var(--on-ink);font-weight:700;font-size:14px}
+.btn{min-height:48px;padding:10px 16px;border-radius:var(--r-s);border:1px solid var(--ink);background:var(--ink);color:var(--on-ink);font-weight:700;font-size:14px}
 .btn.ghost{background:transparent;color:var(--ink)}
 .btn:disabled{opacity:.45;cursor:not-allowed}
 .pad{display:none;margin:14px auto 2px;width:168px;grid-template-columns:repeat(3,52px);gap:6px}
@@ -58,7 +58,7 @@ th,td{padding:7px 4px;border-bottom:1px solid var(--line);text-align:left}
 th{font-size:11px;color:var(--muted);letter-spacing:.1em;font-weight:600}
 td.r,th.r{text-align:right}
 .seedform{display:flex;gap:6px;margin-top:4px}
-.seedform input{flex:1;min-width:0;min-height:44px;padding:8px 10px;font-size:16px;border:1px solid var(--line);border-radius:var(--r-s);background:#fffdf4;color:var(--ink);text-transform:uppercase}
+.seedform input{flex:1;min-width:0;min-height:48px;padding:8px 10px;font-size:16px;border:1px solid var(--line);border-radius:var(--r-s);background:#fffdf4;color:var(--ink);text-transform:uppercase}
 .result{display:none;border:1.5px solid var(--brass);background:#fbf4dd}
 .result.show{display:block}
 .result .rank{font-family:"Hiragino Mincho ProN","Yu Mincho",serif;font-size:52px;line-height:1;color:var(--verm)}
@@ -71,7 +71,7 @@ td.r,th.r{text-align:right}
   padding:12px 18px;border-radius:999px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;box-shadow:0 10px 30px rgba(0,0,0,.4);max-width:92vw;text-align:center}
 .toast.show{opacity:1;transform:translateX(-50%)}
 footer{color:#b9ac8c;font-size:13px;margin-top:18px;line-height:1.8}
-footer a{color:#e6d9b4}
+footer a{color:#e6d9b4;display:inline-flex;align-items:center;min-height:48px;padding:0 4px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -119,7 +119,8 @@ footer a{color:#e6d9b4}
         <div class="rank" id="resRank">S</div>
         <p id="resText" style="margin:0"></p>
       </div>
-      <div class="controls"><button class="btn" id="btnShare">結果をコピー</button><button class="btn ghost" id="btnNext">次の迷路へ</button></div>
+      <div class="controls"><button class="btn" id="btnShare">結果をコピー</button><button class="btn ghost" id="btnRoute" aria-pressed="false">最短の道を見る</button><button class="btn ghost" id="btnNext">次の迷路へ</button></div>
+      <p class="note">金の線が最短の道、緑のマスが通った場所です。金線から外れた緑が寄り道です。</p>
     </section>
 
     <section class="sheet" aria-label="迷路の大きさ">
@@ -187,6 +188,7 @@ let startedAt=0, penalty=0, finished=false, finalTime=0, optimal=0;
 const trail=new Set();
 const seen=new Set();
 let fogOn=false, fogEligible=false;
+let showRoute=false, optimalPath=[];
 function reveal(x,y){for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){if(dx*dx+dy*dy>10)continue;const nx=x+dx,ny=y+dy;if(nx>=0&&ny>=0&&nx<W&&ny<H)seen.add(ny*W+nx);}}
 
 function genMaze(n,seedStr){
@@ -239,7 +241,8 @@ function newGame(newMode,newSize,newSeed){
   fogOn=store.fog; fogEligible=fogOn;
   $("btnFog").setAttribute("aria-pressed",fogOn);
   $("btnFog").textContent=fogOn?"霧を晴らす":"霧の中で挑む";
-  optimal=bfs(0,0,W-1,H-1).length;
+  optimalPath=bfs(0,0,W-1,H-1); optimal=optimalPath.length;
+  showRoute=false; $("btnRoute").setAttribute("aria-pressed","false"); $("btnRoute").textContent="最短の道を見る";
   $("seedLabel").textContent=seed+"（"+size+"×"+size+"）";
   $("tabDaily").setAttribute("aria-pressed",mode==="daily");
   $("tabFree").setAttribute("aria-pressed",mode==="free");
@@ -297,8 +300,11 @@ function finish(){
   const idx=SIZES.indexOf(size);
   if(idx>=0&&idx<SIZES.length-1&&store.unlocked<SIZES[idx+1]){store.unlocked=SIZES[idx+1];unlockedNow=SIZES[idx+1];}
   save();
+  const onRoute=new Set([0,...optimalPath.map(([x,y])=>y*W+x)]);
+  const detour=[...trail].filter(k=>!onRoute.has(k)).length;
   $("resRank").textContent=rank;
   $("resText").innerHTML="<b>"+fmt(finalTime)+"</b>・"+steps+"歩（最短"+optimal+"歩、効率"+eff+"%）"+
+    (detour?"<br>寄り道は "+detour+" マス。「最短の道を見る」で金の線と見比べられます。":"<br>寄り道なし、最短の道そのものでした。")+
     (newBest?"<br>"+(fogRun?"霧ベスト":"自己ベスト")+"更新！":"")+
     (unlockedNow?"<br>"+unlockedNow+"×"+unlockedNow+" の大きな図面が解放されました。":"")+
     (isTodayDaily?"<br>今日の迷路、達成。明日また新しい図面が届きます。":mode==="daily"?"<br>過去の図面のため、今日の達成には数えません。":"");
@@ -344,6 +350,13 @@ function draw(){
     if(x===W-1&&c.e){ctx.moveTo(x0+cell,y0);ctx.lineTo(x0+cell,y0+cell);}
   }
   ctx.stroke();
+  // 振り返り: 最短の道を金の線で
+  if(finished&&showRoute){
+    ctx.strokeStyle="rgba(185,138,47,.92)";ctx.lineWidth=Math.max(3,cell*.3);ctx.lineJoin="round";ctx.lineCap="round";
+    ctx.beginPath();ctx.moveTo(pad+cell/2,pad+cell/2);
+    for(const [x,y] of optimalPath)ctx.lineTo(pad+(x+.5)*cell,pad+(y+.5)*cell);
+    ctx.stroke();
+  }
   // 霧: 未踏は濃く、見た場所はうっすら。ゴール時は晴れる
   if(fogOn&&!finished){
     for(let y=0;y<H;y++)for(let x=0;x<W;x++){
@@ -382,7 +395,7 @@ function renderSizes(){
     b.disabled=locked;
     b.setAttribute("aria-pressed",mode==="free"&&size===n);
     b.setAttribute("aria-label",n+"×"+n+(locked?"（未解放）":""));
-    b.onclick=()=>{store.size=n;save();newGame("free",n,randomSeed());};
+    b.onclick=guard(b,()=>{store.size=n;save();newGame("free",n,randomSeed());});
     box.appendChild(b);
   }
   const next=SIZES.find(n=>n>store.unlocked);
@@ -416,13 +429,27 @@ function renderRecords(){
   $("streak").textContent=streak;
 }
 
-$("tabDaily").onclick=startDaily;
-$("tabFree").onclick=startFree;
-$("btnNew").onclick=()=>{if(mode==="daily"){toast("今日の迷路は1日1枚です。自由迷路で新しい図面をどうぞ");startFree();}else startFree();};
-$("btnNext").onclick=()=>{mode==="daily"?startFree():startFree();};
-$("btnRestart").onclick=()=>newGame(mode,size,seed);
+// 進行中の迷路を誤タップで消さない: 2回押し確認
+function guard(btn,fn){
+  return()=>{
+    if(steps>0&&!finished&&btn.dataset.armed!=="1"){
+      btn.dataset.armed="1"; const orig=btn.textContent; btn.dataset.orig=orig;
+      btn.textContent="進行中が消えます。もう一度？";
+      toast("進行中の迷路（"+steps+"歩）が消えます。もう一度押すと実行します");
+      setTimeout(()=>{if(btn.dataset.armed==="1"){btn.dataset.armed="";btn.textContent=btn.dataset.orig;}},4000);
+      return;
+    }
+    btn.dataset.armed=""; fn();
+  };
+}
+$("tabDaily").onclick=guard($("tabDaily"),startDaily);
+$("tabFree").onclick=guard($("tabFree"),startFree);
+$("btnNew").onclick=guard($("btnNew"),()=>{if(mode==="daily"){toast("今日の迷路は1日1枚です。自由迷路で新しい図面をどうぞ");startFree();}else startFree();});
+$("btnNext").onclick=()=>startFree();
+$("btnRestart").onclick=guard($("btnRestart"),()=>newGame(mode,size,seed));
 $("btnHint").onclick=useHint;
-$("btnFog").onclick=()=>{store.fog=!store.fog;save();toast(store.fog?"霧の中で挑みます。新しい自由迷路を開きました":"霧を晴らしました。新しい自由迷路を開きました");startFree();};
+$("btnRoute").onclick=()=>{showRoute=!showRoute;$("btnRoute").setAttribute("aria-pressed",showRoute);$("btnRoute").textContent=showRoute?"最短の道を隠す":"最短の道を見る";draw();};
+$("btnFog").onclick=guard($("btnFog"),()=>{store.fog=!store.fog;save();toast(store.fog?"霧の中で挑みます。新しい自由迷路を開きました":"霧を晴らしました。新しい自由迷路を開きました");startFree();});
 async function copyText(t,msg){
   try{await navigator.clipboard.writeText(t);toast(msg);}
   catch(e){const ta=document.createElement("textarea");ta.value=t;document.body.appendChild(ta);ta.select();
